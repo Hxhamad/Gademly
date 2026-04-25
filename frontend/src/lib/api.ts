@@ -132,8 +132,11 @@ class ApiClient {
       ...(options.headers as Record<string, string>),
     };
 
-    if (this.accessToken) {
-      headers['Authorization'] = `Bearer ${this.accessToken}`;
+    const token = (typeof window !== 'undefined')
+      ? localStorage.getItem('access_token')
+      : this.accessToken;
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
     }
 
     const response = await fetch(`${this.baseUrl}${endpoint}`, {
@@ -143,7 +146,24 @@ class ApiClient {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Request failed' }));
-      throw new Error(error.detail || `HTTP ${response.status}`);
+      let message: string;
+      if (Array.isArray(error.detail)) {
+        // FastAPI 422 returns a list of {loc, msg, type, ...}
+        message = error.detail
+          .map((e: { loc?: (string | number)[]; msg?: string; message?: string }) => {
+            const field = Array.isArray(e.loc) ? e.loc.filter((p) => p !== 'body').join('.') : '';
+            const msg = e.msg || e.message || JSON.stringify(e);
+            return field ? `${field}: ${msg}` : msg;
+          })
+          .join('; ');
+      } else if (typeof error.detail === 'string') {
+        message = error.detail;
+      } else if (error.detail) {
+        message = JSON.stringify(error.detail);
+      } else {
+        message = `HTTP ${response.status}`;
+      }
+      throw new Error(message);
     }
 
     if (response.status === 204) {
@@ -286,7 +306,7 @@ class ApiClient {
 
   // LinkedIn auto-apply endpoints
   async startLinkedInApply(searches: { keywords: string; location?: string }[], profileId: string): Promise<{ session_id: string; status: string }> {
-    return this.request('/api/linkedin/start', {
+    return this.request(`/api/linkedin/start?profile_id=${encodeURIComponent(profileId)}`, {
       method: 'POST',
       body: JSON.stringify(searches),
     });

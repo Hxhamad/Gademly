@@ -7,7 +7,7 @@ class PersonalInfo(BaseModel):
     middle_name: str | None = None
     last_name: str
     email: str
-    phone: str
+    phone: str | None = None
     current_city: str | None = None
     state: str | None = None
     country: str | None = None

@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,8 +34,12 @@ async def register(
         )
 
     # Create or get tenant
-    tenant_name = request.tenant_name or request.email.split("@")[1]
-    tenant_slug = tenant_name.lower().replace(" ", "-").replace("@", "-")
+    if request.tenant_name:
+        tenant_name = request.tenant_name
+        tenant_slug = re.sub(r"[^a-z0-9-]+", "-", tenant_name.lower()).strip("-")
+    else:
+        tenant_name = request.email
+        tenant_slug = re.sub(r"[^a-z0-9-]+", "-", request.email.lower()).strip("-")
 
     result = await db.execute(
         select(Tenant).where(Tenant.slug == tenant_slug)

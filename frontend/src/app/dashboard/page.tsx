@@ -37,6 +37,11 @@ function Sidebar() {
               Applications
             </a>
           </li>
+          <li>
+            <a href="/dashboard/linkedin" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
+              LinkedIn Apply
+            </a>
+          </li>
         </ul>
       </nav>
 
@@ -85,7 +90,7 @@ function ApplicationFeed() {
       ) : (
         <div className="card text-center py-12">
           <p className="text-[var(--text-muted)] mb-4">No applications yet</p>
-          <button className="btn btn-primary btn-sm">Start Applying</button>
+          <a href="/dashboard/linkedin" className="btn btn-primary btn-sm">Start Applying</a>
         </div>
       )}
     </div>
@@ -122,8 +127,9 @@ function AnalyticsPanel() {
       <div className="mt-6">
         <h3 className="text-sm font-medium mb-3">Quick Actions</h3>
         <div className="space-y-2">
-          <button className="btn btn-primary w-full btn-sm">New Profile</button>
-          <button className="btn btn-secondary w-full btn-sm">Create Blueprint</button>
+          <a href="/dashboard/profiles" className="btn btn-primary w-full btn-sm">New Profile</a>
+          <a href="/dashboard/blueprints" className="btn btn-secondary w-full btn-sm">Create Blueprint</a>
+          <a href="/dashboard/linkedin" className="btn btn-secondary w-full btn-sm">LinkedIn Apply</a>
         </div>
       </div>
     </aside>

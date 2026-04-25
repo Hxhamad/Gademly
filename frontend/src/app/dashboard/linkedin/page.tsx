@@ -71,8 +71,7 @@ export default function LinkedInApplyPage() {
   const [profiles, setProfiles] = useState<any[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState<string>('');
   const [searches, setSearches] = useState<SearchConfig[]>([
-    { keywords: 'teaching', location: 'Saudi Arabia' },
-    { keywords: 'Islamic studies teacher', location: 'Saudi Arabia' },
+    { keywords: '', location: '' },
   ]);
   const [logs, setLogs] = useState<string[]>([]);
 
@@ -114,7 +113,7 @@ export default function LinkedInApplyPage() {
   }, [sessionId, isRunning]);
 
   const addSearch = () => {
-    setSearches([...searches, { keywords: '', location: 'Saudi Arabia' }]);
+    setSearches([...searches, { keywords: '', location: '' }]);
   };
 
   const removeSearch = (index: number) => {
@@ -277,30 +276,38 @@ export default function LinkedInApplyPage() {
           {/* Search Keywords */}
           <div className="space-y-3 mb-4">
             {searches.map((search, index) => (
-              <div key={index} className="flex gap-2 items-center">
-                <input
-                  type="text"
-                  value={search.keywords}
-                  onChange={(e) => updateSearch(index, 'keywords', e.target.value)}
-                  placeholder="Keywords (e.g., teaching, Islamic studies)"
-                  className="input flex-1"
-                  disabled={isRunning}
-                />
-                <input
-                  type="text"
-                  value={search.location}
-                  onChange={(e) => updateSearch(index, 'location', e.target.value)}
-                  placeholder="Location"
-                  className="input w-40"
-                  disabled={isRunning}
-                />
+              <div key={index} className="flex gap-3 flex-wrap xl:flex-nowrap items-center">
+                <div className="flex-1 min-w-[200px]">
+                  <label className="block text-xs text-[var(--text-muted)] mb-1">Job Role / Keywords *</label>
+                  <input
+                    type="text"
+                    value={search.keywords}
+                    onChange={(e) => updateSearch(index, 'keywords', e.target.value)}
+                    placeholder="e.g. developer, teacher"
+                    className="input"
+                    disabled={isRunning}
+                  />
+                </div>
+                <div className="flex-1 xl:flex-none xl:w-56 min-w-[150px]">
+                  <label className="block text-xs text-[var(--text-muted)] mb-1">Location (Optional)</label>
+                  <input
+                    type="text"
+                    value={search.location}
+                    onChange={(e) => updateSearch(index, 'location', e.target.value)}
+                    placeholder="e.g. Jeddah"
+                    className="input"
+                    disabled={isRunning}
+                  />
+                </div>
                 {searches.length > 1 && !isRunning && (
-                  <button
-                    onClick={() => removeSearch(index)}
-                    className="btn btn-secondary btn-sm"
-                  >
-                    Remove
-                  </button>
+                  <div className="flex-none self-end pb-[2px]">
+                    <button
+                      onClick={() => removeSearch(index)}
+                      className="btn btn-secondary btn-sm h-[42px]"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 )}
               </div>
             ))}

@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, PersonalInfo, Experience, Education } from '@/lib/api';
+import { api, PersonalInfo, Experience, Education, ProfileResponse } from '@/lib/api';
 
 interface ProfileFormProps {
   onSuccess?: () => void;
@@ -25,6 +25,13 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
   });
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
 
   const createMutation = useMutation({
     mutationFn: (data: {
@@ -36,8 +43,12 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
       skills: string[];
       certifications: string[];
     }) => api.createProfile(data),
-    onSuccess: () => {
-      // Immediately refetch profiles to update the list
+    onSuccess: (newProfile: ProfileResponse) => {
+      // Optimistically add new profile to the cache so it shows up immediately
+      queryClient.setQueryData<ProfileResponse[]>(['profiles'], (old) =>
+        old ? [newProfile, ...old] : [newProfile]
+      );
+      // Then invalidate/refetch to reconcile with server truth
       queryClient.invalidateQueries({ queryKey: ['profiles'] });
       queryClient.refetchQueries({ queryKey: ['profiles'] });
       setIsSubmitting(false);
@@ -45,7 +56,7 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
     },
     onError: (err: Error) => {
       console.error('Profile creation failed:', err);
-      setError(err.message);
+      setError(err.message || 'Profile creation failed');
       setIsSubmitting(false);
     },
   });
@@ -84,8 +95,12 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {error && (
-        <div className="bg-red-900/30 border border-red-800 text-red-200 px-4 py-3 rounded-lg text-sm">
-          {error}
+        <div
+          ref={errorRef}
+          role="alert"
+          className="profile-form-error bg-red-900/30 border border-red-800 text-red-200 px-4 py-3 rounded-lg text-sm whitespace-pre-wrap"
+        >
+          <strong className="font-semibold">Error:</strong> {error}
         </div>
       )}
 
@@ -148,7 +163,7 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
         </div>
         <div>
           <label className="block text-sm text-[var(--text-secondary)] mb-2">
-            Phone
+            Phone *
           </label>
           <input
             type="tel"
@@ -156,6 +171,7 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
             onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
             className="input"
             placeholder="+1 234 567 8900"
+            required
           />
         </div>
       </div>

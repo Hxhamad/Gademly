@@ -1,29 +1,40 @@
 """
-LinkedIn Auto-Apply API Endpoint
+LinkedIn Auto-Apply API Endpoint – v2 (Engine-powered)
+
+Replaces the naive single-step apply with the multi-step modal navigator
+from app.engine, which handles Next/Review/Submit flows, form fields,
+resume uploads, and profile-data mapping.
 """
 
 import asyncio
+import json
 import uuid
 import os
+import sys
+import traceback
 from datetime import datetime
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.core.database import get_db
-from app.core.security import CurrentUser
-from app.models import Application, Profile, Blueprint
+from app.core.database import get_db, AsyncSessionLocal
+from app.models import Application, Profile
+
+from app.engine.profile_mapper import build_profile_answers
+from app.engine.navigator import ModalNavigator
+from app.engine.form_handler import human_delay
 
 router = APIRouter(prefix="/linkedin", tags=["LinkedIn"])
 
 # Global state for auto-apply sessions
-auto_apply_sessions = {}
+auto_apply_sessions: dict[str, dict] = {}
 
 
 class LinkedInSearchConfig(BaseModel):
     keywords: str
-    location: str = "Saudi Arabia"
+    location: str = ""
+    easy_apply_only: bool = False
 
 
 class VerificationInput(BaseModel):
@@ -32,7 +43,7 @@ class VerificationInput(BaseModel):
 
 class AutoApplyStatus(BaseModel):
     session_id: str
-    status: str  # "idle", "running", "waiting_verification", "completed", "error"
+    status: str  # "idle", "running", "waiting_verification", "completed", "error", "stopped"
     message: str
     applied_count: int = 0
     current_search: Optional[str] = None
@@ -40,16 +51,37 @@ class AutoApplyStatus(BaseModel):
     needs_verification: bool = False
 
 
+# ──────────────────────────────────────────────────────────────────
+# REST Endpoints
+# ──────────────────────────────────────────────────────────────────
+
 @router.post("/start", response_model=dict)
 async def start_auto_apply(
     searches: list[LinkedInSearchConfig],
     profile_id: str,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     """Start a LinkedIn auto-apply session."""
+
+    # Fetch the profile from DB
+    result = await db.execute(select(Profile).where(Profile.id == profile_id))
+    profile = result.scalar_one_or_none()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found")
+
+    # Build answer dictionary from profile data
+    profile_answers = build_profile_answers(profile)
+
+    # Read LinkedIn credentials from profile or fallback
+    linkedin_email = profile.linkedin_email or profile_answers.get("email", "")
+    linkedin_password = ""
+    if profile.linkedin_password_hash:
+        # For demo, stored as plaintext; in prod use proper encryption
+        linkedin_password = profile.linkedin_password_hash
+
     session_id = str(uuid.uuid4())
 
-    # Store session state
     auto_apply_sessions[session_id] = {
         "status": "running",
         "message": "Starting...",
@@ -59,12 +91,15 @@ async def start_auto_apply(
         "needs_verification": False,
         "searches": [s.model_dump() for s in searches],
         "profile_id": profile_id,
-        "started_at": datetime.utcnow(),
+        "profile_answers": profile_answers,
+        "linkedin_email": linkedin_email,
+        "linkedin_password": linkedin_password,
+        "started_at": datetime.utcnow().isoformat(),
     }
 
-    # Start the auto-apply task
-    asyncio.create_task(
-        run_auto_apply(session_id, searches, profile_id, db)
+    # Launch background task
+    background_tasks.add_task(
+        run_auto_apply, session_id, searches, profile_id, profile_answers
     )
 
     return {"session_id": session_id, "status": "started"}
@@ -84,9 +119,12 @@ async def submit_verification(
     if not session.get("needs_verification"):
         return {"status": "no_verification_needed"}
 
-    # Write code to file
-    code_file = "C:/Users/Hamad/aeroapply/backend/verification_code.txt"
-    with open(code_file, 'w') as f:
+    # Write code to file for the browser automation to pick up
+    code_file = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "..", "..", "..", "verification_code.txt",
+    )
+    with open(code_file, "w") as f:
         f.write(code.strip())
 
     session["status"] = "running"
@@ -126,8 +164,17 @@ async def get_status(session_id: str):
     )
 
 
-async def run_auto_apply(session_id: str, searches: list, profile_id: str, db: AsyncSession):
-    """Background task to run auto-apply."""
+# ──────────────────────────────────────────────────────────────────
+# Background Apply Task (Engine-powered)
+# ──────────────────────────────────────────────────────────────────
+
+async def run_auto_apply(
+    session_id: str,
+    searches: list[LinkedInSearchConfig],
+    profile_id: str,
+    answers: dict[str, str],
+):
+    """Background task – launches Playwright and drives the full apply flow."""
     from playwright.async_api import async_playwright
     import random
 
@@ -135,236 +182,374 @@ async def run_auto_apply(session_id: str, searches: list, profile_id: str, db: A
     if not session:
         return
 
-    USER_PROFILE = {
-        "first_name": "Mohsen",
-        "last_name": "Al-Shamrani",
-        "email": "mohsenah.alshamrani1@gmail.com",
-        "phone": "+966 559990090",
-    }
+    linkedin_email = session.get("linkedin_email", "")
+    linkedin_password = session.get("linkedin_password", "")
 
-    LINKEDIN_EMAIL = "mohsenah.alshamrani1@gmail.com"
-    LINKEDIN_PASSWORD = "AeGe13579@"
-
-    async def human_delay(min_ms=300, max_ms=800):
-        await asyncio.sleep(random.randint(min_ms, max_ms) / 1000)
+    def log(msg: str):
+        """Update session message and log to stderr."""
+        print(f"[LinkedInBot:{session_id[:8]}] {msg}", file=sys.stderr, flush=True)
+        if session_id in auto_apply_sessions:
+            auto_apply_sessions[session_id]["message"] = msg
 
     try:
-        browser_args = [
-            "--disable-blink-features=AutomationControlled",
-            "--no-sandbox",
-            "--disable-setuid-sandbox",
-            "--disable-dev-shm-usage",
-        ]
-
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(headless=False)
             context = await browser.new_context(
                 viewport={"width": 1400, "height": 900},
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                user_agent=(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/120.0.0.0 Safari/537.36"
+                ),
             )
             page = await context.new_page()
 
-            # Add stealth
+            # Stealth: hide webdriver flag
             await context.add_init_script("""
-                Object.defineProperty(navigator, 'webdriver', {
-                    get: () => undefined
-                });
+                Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
             """)
 
-            # Login
-            session["message"] = "Opening LinkedIn..."
-            await page.goto("https://www.linkedin.com/login", timeout=120000, wait_until="networkidle")
+            # ── LOGIN ────────────────────────────────────────────
+            log("Opening LinkedIn login...")
+            await page.goto(
+                "https://www.linkedin.com/login",
+                timeout=120000,
+                wait_until="networkidle",
+            )
             await human_delay(3000, 5000)
 
-            # Check if already logged in
-            if any(x in page.url for x in ["feed", "mynetwork", "jobs"]):
-                session["message"] = "Already logged in!"
+            already_in = any(
+                x in page.url for x in ["feed", "mynetwork", "jobs"]
+            )
+            if already_in:
+                log("Already logged in!")
             else:
-                # Wait for login form with multiple selectors
+                # Find login form
                 login_found = False
-                for sel in ['#username', 'input[name="session_key"]', 'input[autocomplete="username"]']:
+                for sel in [
+                    "#username",
+                    'input[name="session_key"]',
+                    'input[autocomplete="username"]',
+                ]:
                     try:
                         await page.wait_for_selector(sel, timeout=10000)
-                        session["message"] = f"Found login form: {sel}"
                         login_found = True
                         break
-                    except:
+                    except Exception:
                         continue
 
                 if not login_found:
-                    session["message"] = f"Login page issue - URL: {page.url}"
+                    log(f"Login page issue – URL: {page.url}")
                     session["status"] = "error"
+                    session["error"] = "Could not find login form"
+                    await browser.close()
                     return
 
-            # Fill login
-            await page.fill('#username', LINKEDIN_EMAIL)
-            await human_delay(300, 600)
-            await page.fill('#password', LINKEDIN_PASSWORD)
-            await human_delay(300, 600)
-            await page.click('[type="submit"]')
-            await human_delay(4000, 7000)
+                if linkedin_email and linkedin_password:
+                    await page.fill("#username", linkedin_email)
+                    await human_delay(300, 600)
+                    await page.fill("#password", linkedin_password)
+                    await human_delay(300, 600)
+                    await page.click('[type="submit"]')
+                    await human_delay(4000, 7000)
+                else:
+                    log("No LinkedIn credentials – waiting for manual login (60s)...")
+                    try:
+                        await page.wait_for_url(
+                            "**/feed/**", timeout=60000
+                        )
+                    except Exception:
+                        session["status"] = "error"
+                        session["error"] = "Manual login timed out"
+                        await browser.close()
+                        return
 
-            # Check for verification
+            # ── VERIFICATION CHECK ───────────────────────────────
             if "checkpoint" in page.url or "challenge" in page.url:
                 session["status"] = "waiting_verification"
                 session["needs_verification"] = True
-                session["message"] = "Verification code required - check your phone/email"
+                log("Verification code required – check your phone/email")
 
-                # Wait for code file
-                code_file = "C:/Users/Hamad/aeroapply/backend/verification_code.txt"
-                for _ in range(300):  # 30 seconds
-                    if session["status"] == "stopped":
+                code_file = os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)),
+                    "..", "..", "..", "verification_code.txt",
+                )
+                for _ in range(300):  # Wait up to 30 seconds
+                    if session.get("status") == "stopped":
+                        await browser.close()
                         return
                     if os.path.exists(code_file):
-                        with open(code_file, 'r') as f:
+                        with open(code_file, "r") as f:
                             code = f.read().strip()
                         os.remove(code_file)
                         if code and len(code) >= 4:
-                            # Find verification input
-                            verify_input = None
-                            for sel in ['input[name="pin"]', 'input[autocomplete="one-time-code"]']:
+                            for sel in [
+                                'input[name="pin"]',
+                                'input[autocomplete="one-time-code"]',
+                            ]:
                                 verify_input = await page.query_selector(sel)
                                 if verify_input:
+                                    await verify_input.fill(code)
+                                    await human_delay(500, 1000)
+                                    verify_btn = await page.query_selector(
+                                        'button[type="submit"]'
+                                    )
+                                    if verify_btn:
+                                        await verify_btn.click()
+                                        await human_delay(3000, 5000)
                                     break
-
-                            if verify_input:
-                                await verify_input.fill(code)
-                                await human_delay(500, 1000)
-                                verify_btn = await page.query_selector('button[type="submit"]')
-                                if verify_btn:
-                                    await verify_btn.click()
-                                    await human_delay(3000, 5000)
-                                    session["message"] = "Verification submitted"
-                                    break
-
+                            log("Verification submitted")
+                            break
                     await asyncio.sleep(0.1)
 
                 if "checkpoint" in page.url:
                     session["status"] = "error"
                     session["error"] = "Verification failed"
+                    await browser.close()
                     return
 
-            session["message"] = "Logged in, starting job search..."
+            session["status"] = "running"
+            log("Logged in! Starting job searches...")
 
-            # Process each search
-            for search in searches:
+            # ── PROCESS EACH SEARCH ──────────────────────────────
+            for search_cfg in searches:
                 if session.get("status") == "stopped":
                     break
 
-                session["current_search"] = search.get("keywords", "Unknown")
-                session["message"] = f"Searching: {search['keywords']}"
+                keywords = search_cfg.keywords
+                location = search_cfg.location or ""
 
-                encoded_keywords = search["keywords"].replace(" ", "%20")
-                encoded_location = search.get("location", "Saudi Arabia").replace(" ", "%20")
+                session["current_search"] = keywords
+                log(f"Searching: {keywords}")
 
+                # Build search URL
                 search_url = (
                     f"https://www.linkedin.com/jobs/search/"
-                    f"?keywords={encoded_keywords}"
-                    f"&location={encoded_location}"
-                    f"&f_AL=true"
+                    f"?keywords={keywords.replace(' ', '%20')}"
+                    f"&f_AL=true"  # Easy Apply filter
                 )
+                if location:
+                    search_url += f"&location={location.replace(' ', '%20')}"
 
                 await page.goto(search_url, timeout=60000)
-                await human_delay(2000, 4000)
+                await human_delay(3000, 5000)
 
-                page_title = await page.title()
-                if "no results" in page_title.lower():
-                    session["message"] = f"No results for: {search['keywords']}"
-                    continue
+                # Grab job cards
+                applied_this_search = 0
+                attempts = 0
+                max_apply = 15
+                max_attempts = 30
 
-                applied = 0
-                attempt = 0
+                while (
+                    applied_this_search < max_apply
+                    and attempts < max_attempts
+                    and session.get("status") != "stopped"
+                ):
+                    attempts += 1
 
-                while applied < 10 and attempt < 15:
-                    if session.get("status") == "stopped":
+                    # Find job listing links
+                    job_cards = await page.query_selector_all(
+                        'li[data-occludable-job-id]'
+                    )
+                    if not job_cards:
+                        # Try scrolling to load more
+                        await page.evaluate("window.scrollBy(0, 500)")
+                        await human_delay(1500, 2500)
+                        job_cards = await page.query_selector_all(
+                            'li[data-occludable-job-id]'
+                        )
+                        if not job_cards:
+                            # Try alternative selector
+                            job_links = await page.query_selector_all(
+                                'a[href*="/jobs/view/"]'
+                            )
+                            if not job_links:
+                                log("No more job listings found")
+                                break
+                            # Click a job link instead
+                            if job_links:
+                                await job_links[0].click()
+                                await human_delay(1500, 2500)
+                                result = await _try_easy_apply_on_current_job(
+                                    page, answers, session, profile_id, log
+                                )
+                                if result:
+                                    applied_this_search += 1
+                                await page.go_back()
+                                await human_delay(1000, 2000)
+                                continue
+
+                    if not job_cards:
                         break
 
-                    attempt += 1
+                    # Pick a job card
+                    idx = min(attempts - 1, len(job_cards) - 1)
+                    if idx >= len(job_cards):
+                        break
 
-                    job_links = await page.query_selector_all('a[href*="/jobs/view/"]')
+                    card = job_cards[idx]
 
-                    if not job_links:
-                        await page.evaluate("window.scrollBy(0, 500)")
-                        await human_delay(1000, 2000)
-                        job_links = await page.query_selector_all('a[href*="/jobs/view/"]')
-                        if not job_links:
-                            break
+                    # Get job ID
+                    job_id = await card.get_attribute("data-occludable-job-id") or ""
 
-                    job_link = job_links[0]
-                    href = await job_link.get_attribute('href') or ""
-
-                    if '/jobs/view/' not in href:
+                    # Click the card to open details
+                    try:
+                        link = await card.query_selector("a")
+                        if link:
+                            await link.click()
+                        else:
+                            await card.click()
+                        await human_delay(1500, 3000)
+                    except Exception as e:
+                        log(f"Click error: {str(e)[:30]}")
                         continue
 
-                    job_id = href.split('/jobs/view/')[1].split('?')[0]
-                    title = job_id.replace('-', ' ')[:45]
-
-                    session["message"] = f"Applying: {title}"
-                    session["applied_count"] += 1
-
+                    # Get job title
+                    title = ""
                     try:
-                        await job_link.click(timeout=8000)
-                        await human_delay(1500, 3000)
+                        title_el = await page.query_selector(
+                            ".job-details-jobs-unified-top-card__job-title, "
+                            ".jobs-unified-top-card__job-title, "
+                            "h1.t-24"
+                        )
+                        if title_el:
+                            title = (await title_el.text_content() or "").strip()[:80]
+                    except Exception:
+                        title = job_id[:30]
 
-                        # Find Easy Apply button
-                        easy_apply_btn = None
-                        for sel in ['button.jobs-apply-button', 'button:has-text("Easy Apply")']:
-                            btn = await page.query_selector(sel)
-                            if btn and await btn.is_visible():
-                                easy_apply_btn = btn
-                                break
+                    log(f"Checking: {title or job_id}")
 
-                        if not easy_apply_btn:
-                            session["message"] = f"Skipped (not Easy Apply): {title}"
-                        else:
-                            btn_text = await easy_apply_btn.text_content() or ""
-                            if "Applied" in btn_text or "already" in btn_text.lower():
-                                session["message"] = f"Skipped (already applied): {title}"
-                            else:
-                                await easy_apply_btn.click(timeout=5000)
-                                await human_delay(1000, 2000)
+                    # Check if already applied
+                    try:
+                        applied_badge = await page.query_selector(
+                            ".jobs-s-apply__application-link, "
+                            "span:has-text('Applied')"
+                        )
+                        if applied_badge:
+                            applied_text = await applied_badge.text_content() or ""
+                            if "applied" in applied_text.lower():
+                                log(f"Already applied: {title}")
+                                continue
+                    except Exception:
+                        pass
 
-                                phone_input = await page.query_selector('input[name="phoneNumber"]')
-                                if phone_input:
-                                    await phone_input.fill(USER_PROFILE["phone"])
-                                    await human_delay(200, 400)
+                    result = await _try_easy_apply_on_current_job(
+                        page, answers, session, profile_id, log
+                    )
+                    if result:
+                        applied_this_search += 1
 
-                                submit_btn = await page.query_selector('button[type="submit"]')
-                                if not submit_btn:
-                                    submit_btn = await page.query_selector('button:has-text("Submit")')
-
-                                if submit_btn:
-                                    await submit_btn.click(timeout=5000)
-                                    await human_delay(1000, 2000)
-                                    session["message"] = f"Applied! ({session['applied_count']} total)"
-                                    session["applied_count"] += 1
-
-                                    # Save application to DB
-                                    app = Application(
-                                        tenant_id="default",
-                                        profile_id=profile_id,
-                                        status="submitted",
-                                        application_url=href,
-                                    )
-                                    db.add(app)
-                                    await db.commit()
-                                else:
-                                    close_btn = await page.query_selector('[aria-label="Close"]')
-                                    if close_btn:
-                                        await close_btn.click()
-                                    session["message"] = f"Multi-step form: {title}"
-
-                    except Exception as e:
-                        session["message"] = f"Error: {str(e)[:30]}"
-
-                    await page.evaluate("window.scrollBy(0, 350)")
                     await human_delay(800, 1500)
 
+                    # Scroll the job list panel to reveal next card
+                    try:
+                        await page.evaluate(
+                            "document.querySelector('.jobs-search-results-list')?.scrollBy(0, 200)"
+                        )
+                    except Exception:
+                        pass
+
+                log(f"Done with '{keywords}': applied to {applied_this_search} jobs")
+
+            # ── COMPLETE ─────────────────────────────────────────
             session["status"] = "completed"
-            session["message"] = f"Done! Applied to {session['applied_count']} jobs"
+            log(f"All done! Applied to {session['applied_count']} jobs total")
             await browser.close()
 
     except Exception as e:
+        tb = traceback.format_exc()
+        err_msg = f"{type(e).__name__}: {e}" if str(e) else f"{type(e).__name__}: (no message)"
+        print(f"[LinkedInBot CRASH]\n{tb}", file=sys.stderr, flush=True)
         session["status"] = "error"
-        session["error"] = str(e)
-        session["message"] = f"Error: {str(e)[:50]}"
+        session["error"] = err_msg
+        log(f"Error: {err_msg[:120]}")
+
+
+async def _try_easy_apply_on_current_job(
+    page,
+    answers: dict[str, str],
+    session: dict,
+    profile_id: str,
+    log,
+) -> bool:
+    """
+    On the current job detail page, find and click Easy Apply,
+    then run the ModalNavigator to fill forms and submit.
+    Returns True if successfully applied.
+    """
+    # Find the Easy Apply button
+    easy_apply_btn = None
+    for selector in [
+        'button.jobs-apply-button:has-text("Easy Apply")',
+        'button:has-text("Easy Apply")',
+        'button[aria-label*="Easy Apply"]',
+    ]:
+        btn = await page.query_selector(selector)
+        if btn and await btn.is_visible():
+            # Make sure it's not "Applied" state
+            btn_text = (await btn.text_content() or "").strip()
+            if "applied" in btn_text.lower():
+                log("Already applied (button says Applied)")
+                return False
+            easy_apply_btn = btn
+            break
+
+    if not easy_apply_btn:
+        log("Not Easy Apply – skipping")
+        return False
+
+    # Click Easy Apply
+    try:
+        await easy_apply_btn.click(timeout=5000)
+        await human_delay(1000, 2000)
+    except Exception as e:
+        log(f"Easy Apply click failed: {str(e)[:30]}")
+        return False
+
+    # Wait for modal
+    try:
+        await page.wait_for_selector(".jobs-easy-apply-modal", timeout=5000)
+    except Exception:
+        log("Modal didn't appear")
+        try:
+            await page.keyboard.press("Escape")
+        except Exception:
+            pass
+        return False
+
+    # Run the multi-step navigator
+    nav = ModalNavigator(
+        page=page,
+        answers=answers,
+        resume_path=None,  # TODO: support resume upload path from profile
+        log_fn=log,
+    )
+
+    success = await nav.run()
+
+    if success:
+        session["applied_count"] = session.get("applied_count", 0) + 1
+        log(f"✓ Applied! ({session['applied_count']} total)")
+
+        # Save to database
+        try:
+            href = page.url
+            async with AsyncSessionLocal() as db:
+                app = Application(
+                    tenant_id="default",
+                    profile_id=profile_id,
+                    status="submitted",
+                    application_url=href,
+                    questions_answered=json.dumps(nav.all_questions)
+                    if nav.all_questions
+                    else "[]",
+                    submitted_at=datetime.utcnow(),
+                )
+                db.add(app)
+                await db.commit()
+        except Exception as e:
+            log(f"DB save error: {str(e)[:40]}")
+    else:
+        log("Application not submitted – moving on")
+
+    return success
