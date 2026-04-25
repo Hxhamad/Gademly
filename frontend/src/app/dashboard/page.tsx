@@ -42,6 +42,11 @@ function Sidebar() {
               LinkedIn Apply
             </a>
           </li>
+          <li>
+            <a href="/dashboard/settings" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
+              Engine Settings
+            </a>
+          </li>
         </ul>
       </nav>
 
