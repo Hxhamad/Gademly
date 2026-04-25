@@ -1,0 +1,140 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-surface-primary: #000000;
+    --color-surface-secondary: #111111;
+    --color-surface-tertiary: #1a1a1a;
+    --color-interactive-primary: #ffffff;
+    --color-interactive-secondary: #888888;
+    --color-interactive-hover: #cccccc;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-surface-primary text-interactive-primary antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-surface-secondary;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-interactive-secondary rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-interactive-hover;
+  }
+}
+
+@layer components {
+  /* X-Style Buttons */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-6 py-3 font-medium
+           rounded-pill transition-all duration-200 ease-out
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-interactive-primary text-surface-primary
+           hover:bg-interactive-hover active:scale-95;
+  }
+
+  .btn-secondary {
+    @apply btn border border-interactive-primary text-interactive-primary
+           hover:bg-interactive-primary hover:text-surface-primary active:scale-95;
+  }
+
+  .btn-ghost {
+    @apply btn text-interactive-primary
+           hover:bg-surface-tertiary active:scale-95;
+  }
+
+  .btn-danger {
+    @apply btn bg-accent-error text-white
+           hover:bg-red-600 active:scale-95;
+  }
+
+  /* Input Fields */
+  .input {
+    @apply w-full px-4 py-3 bg-surface-secondary border border-surface-tertiary
+           rounded-pill text-interactive-primary placeholder:text-interactive-secondary
+           focus:outline-none focus:border-interactive-primary focus:ring-1
+           focus:ring-interactive-primary transition-all duration-200;
+  }
+
+  .input-error {
+    @apply border-accent-error focus:border-accent-error focus:ring-accent-error;
+  }
+
+  /* Cards */
+  .card {
+    @apply bg-surface-secondary border border-surface-tertiary
+           rounded-xl p-6 transition-all duration-200;
+  }
+
+  .card-hover {
+    @apply card hover:border-interactive-secondary hover:shadow-lg hover:shadow-black/20;
+  }
+
+  /* Status Badges */
+  .badge {
+    @apply inline-flex items-center px-3 py-1 text-xs font-medium
+           rounded-pill;
+  }
+
+  .badge-success {
+    @apply badge bg-accent-success/20 text-accent-success;
+  }
+
+  .badge-error {
+    @apply badge bg-accent-error/20 text-accent-error;
+  }
+
+  .badge-warning {
+    @apply badge bg-accent-warning/20 text-accent-warning;
+  }
+
+  .badge-info {
+    @apply badge bg-accent-info/20 text-accent-info;
+  }
+
+  /* Loading Spinner */
+  .spinner {
+    @apply w-5 h-5 border-2 border-interactive-secondary border-t-interactive-primary
+           rounded-full animate-spin;
+  }
+
+  /* Dividers */
+  .divider {
+    @apply h-px w-full bg-surface-tertiary;
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    @apply bg-gradient-to-r from-interactive-primary to-interactive-secondary
+           bg-clip-text text-transparent;
+  }
+
+  .glow {
+    box-shadow: 0 0 20px rgba(255, 255, 255, 0.1);
+  }
+
+  .glow-sm {
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.05);
+  }
+}
