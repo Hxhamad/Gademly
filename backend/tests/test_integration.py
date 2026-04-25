@@ -7,7 +7,7 @@ import pytest
 import httpx
 import uuid
 
-BASE_URL = "http://localhost:8002/api"
+BASE_URL = "http://localhost:8000/api"
 
 
 def generate_email(prefix: str = "test") -> str:
@@ -161,10 +161,11 @@ async def test_create_profile():
             "education": [
                 {
                     "degree": "BS Computer Science",
-                    "school": "State University",
-                    "graduation_year": 2020
+                    "institution": "State University",
+                    "graduation_year": "2020"
                 }
             ],
+
             "skills": ["Python", "JavaScript", "React", "FastAPI"],
             "certifications": ["AWS Solutions Architect"]
         }

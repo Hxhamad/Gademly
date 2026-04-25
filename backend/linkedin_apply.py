@@ -1,253 +1,238 @@
 """
 LinkedIn Job Application Automation for AeroApply
-Manual verification mode - user completes verification, automation applies to jobs
+Engineered with Advanced Stealth and full profile mapping
 """
 
 import asyncio
 import sys
-from playwright.async_api import async_playwright, Page
-
-# User credentials
-LINKEDIN_EMAIL = "mohsenah.alshamrani1@gmail.com"
-LINKEDIN_PASSWORD = "AeGe13579@"
-
-# User profile data from CV
-USER_PROFILE = {
-    "first_name": "Mohsen",
-    "last_name": "Al-Shamrani",
-    "email": "mohsenah.alshamrani1@gmail.com",
-    "phone": "+966 559990090",
-    "location": "Saudi Arabia",
-    "cv_path": r"C:\Users\Hamad\Downloads\سيرة امي الذاتيه.pdf"
-}
-
-
-async def human_delay(min_ms=200, max_ms=600):
-    import random
-    await asyncio.sleep(random.randint(min_ms, max_ms) / 1000)
-
+import os
+import json
+import random
+import traceback
+from playwright.async_api import async_playwright
+from app.workers.playwright_stealth import StealthBrowser, HumanMouse
 
 async def main():
-    """Main automation function"""
-    print("=" * 60)
-    print("[AEROAPPLY] LinkedIn Job Application Automation")
-    print("=" * 60)
-    print(f"\nProfile: {USER_PROFILE['first_name']} {USER_PROFILE['last_name']}")
-    print(f"Target: Teaching jobs in Saudi Arabia (Easy Apply)")
-    print(f"Daily limit: 25 applications")
-    print("=" * 60)
+    if len(sys.argv) < 3:
+        print("[ERROR] Usage: python linkedin_apply.py <email> <password> [profile_json]")
+        return 0
 
+    email = sys.argv[1]
+    password = sys.argv[2]
+    profile_data = {}
+    
+    if len(sys.argv) > 3:
+        try:
+            profile_data = json.loads(sys.argv[3])
+            print(f"[INFO] Loaded profile: {profile_data.get('name', 'Unknown')}")
+        except:
+            print("[WARNING] Could not parse profile JSON")
+
+    print("=" * 60)
+    print("[AEROAPPLY] LinkedIn Advanced Stealth Automation")
+    print("=" * 60)
+    
+    personal = profile_data.get('personal_info', {})
+    first_name = personal.get('first_name', 'User')
+    last_name = personal.get('last_name', '')
+    phone = personal.get('phone', '')
+    cv_path = profile_data.get('resume_pdf_path', '')
+    
+    print(f"Applying as: {first_name} {last_name}")
+    if cv_path:
+        print(f"Resume path: {cv_path}")
+    
     applied_count = 0
     max_applications = 25
 
-    async with async_playwright() as pw:
-        # Launch browser
-        browser = await pw.chromium.launch(headless=False)
-        context = await browser.new_context(
-            viewport={"width": 1400, "height": 900},
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-        )
-
+    # Use the advanced StealthBrowser worker
+    from app.workers.playwright_stealth import StealthConfig
+    config = StealthConfig(headless=False)
+    async with StealthBrowser(config=config) as stealth:
+        context = await stealth.create_context("linkedin_session")
         page = await context.new_page()
+        mouse = HumanMouse(page)
 
         try:
             # Go to LinkedIn
-            print("\n[*] Opening LinkedIn login page...")
-            await page.goto("https://www.linkedin.com/login", timeout=60000)
-            await human_delay(1000, 2000)
+            print("[*] Opening LinkedIn...")
+            await page.goto("https://www.linkedin.com/login", wait_until="networkidle", timeout=60000)
+            await stealth.human_delay(1500, 3000)
 
             # Check if already logged in
-            if "feed" in page.url or "mynetwork" in page.url:
+            if "feed" in page.url or "jobs" in page.url:
                 print("[OK] Already logged in!")
             else:
-                # Fill login form
-                print("[*] Filling login form...")
-                await page.fill('#username', LINKEDIN_EMAIL)
-                await human_delay(200, 400)
-                await page.fill('#password', LINKEDIN_PASSWORD)
-                await human_delay(200, 400)
+                # Fill login form with Human-like movements
+                print("[*] Logging in...")
+                
+                # Username
+                user_field = None
+                for selector in ['#username', 'input[name="session_key"]', 'input[autocomplete="username"]']:
+                    user_field = await page.query_selector(selector)
+                    if user_field: break
+                
+                if user_field:
+                    await user_field.click()
+                    await mouse.type_text(email)
+                    await stealth.human_delay(400, 800)
+                
+                # Password
+                pass_field = None
+                for selector in ['#password', 'input[name="session_password"]', 'input[type="password"]']:
+                    pass_field = await page.query_selector(selector)
+                    if pass_field: break
+                
+                if pass_field:
+                    await pass_field.click()
+                    await mouse.type_text(password)
+                    await stealth.human_delay(500, 1000)
+                
+                # Submit
+                await page.click('button[type="submit"]')
+                await stealth.human_delay(3000, 5000)
 
-                # Click login
-                print("[*] Clicking login...")
-                await page.click('[type="submit"]')
-                await human_delay(3000, 5000)
+                # DETECT LOGIN ERRORS
+                error_msg = await page.query_selector('.artdeco-inline-feedback--error, [role="alert"]')
+                if error_msg:
+                    text = await error_msg.inner_text()
+                    print(f"[CRITICAL] Login Failed: {text.strip()}")
+                    return 0
 
-                # Check for checkpoint/verification
-                if "checkpoint" in page.url:
-                    print("\n" + "=" * 60)
-                    print("[!] VERIFICATION REQUIRED!")
-                    print("=" * 60)
-                    print("[!] LinkedIn is asking you to verify your identity.")
-                    print("[!] Please complete the verification in the browser window.")
-                    print("[!] The automation will wait for you...")
-                    print("[!] Press ENTER in this terminal when verification is complete.")
-                    print("=" * 60)
-                    input()  # Wait for user to press Enter
-
-            # Verify we're logged in
-            if "checkpoint" in page.url or "login" in page.url:
-                print("[ERROR] Still on login page. Please try again.")
-                await browser.close()
-                return 0
-
-            print("\n[OK] Logged in successfully!")
-
-            # Navigate to job search with direct URL
-            print("\n[*] Searching for teaching jobs in Saudi Arabia...")
-            search_url = "https://www.linkedin.com/jobs/search/?keywords=teaching&location=Saudi%20Arabia&f_AL=true"
-            await page.goto(search_url, timeout=60000)
-            await human_delay(3000, 5000)
-
-            print("[OK] Job search page loaded!")
-
-            # Count jobs
-            await page.wait_for_timeout(2000)
-            all_jobs = await page.query_selector_all('.job-card-container')
-            print(f"[INFO] Found {len(all_jobs)} job listings")
-
-            # Check for Easy Apply filter
-            try:
-                easy_apply_filter = page.locator('button.easy-apply-toggle-filter')
-                if await easy_apply_filter.count() > 0:
-                    await easy_apply_filter.click()
-                    print("[OK] Filtered for Easy Apply jobs")
-                    await human_delay(1000, 2000)
-            except:
-                pass
-
-            # Start applying
-            print("\n[*] Starting job applications...")
-            print("[*] Each job takes 10-30 seconds...")
-            print("[*] Press Ctrl+C to stop anytime")
-            print("-" * 50)
-
-            while applied_count < max_applications:
-                try:
-                    # Get job cards
-                    job_cards = await page.query_selector_all('.job-card-container')
-
-                    if not job_cards:
-                        print("[WARNING] No more jobs found")
+            # Check for real verification
+            if "checkpoint" in page.url or "challenge" in page.url:
+                print("\n" + "!" * 60)
+                print("ACTION REQUIRED: PLEASE COMPLETE VERIFICATION IN THE BROWSER")
+                print("!" * 60)
+                # Wait for user to bypass verification manually
+                timeout = 0
+                while ("checkpoint" in page.url or "challenge" in page.url or "login" in page.url) and timeout < 30:
+                    await asyncio.sleep(2)
+                    timeout += 1
+                    if "feed" in page.url or "jobs" in page.url:
                         break
+                if timeout >= 30:
+                    print("[ERROR] Verification timed out.")
+                    return 0
+                print("[OK] Verification bypassed!")
 
-                    # Get first job
-                    job_card = job_cards[0]
+            print("[OK] Session active!")
 
-                    # Get job title
+            # Search for jobs based on profile skills
+            keywords = "teaching"
+            if profile_data.get('skills') and len(profile_data['skills']) > 0:
+                keywords = profile_data['skills'][0]
+            
+            location = personal.get('country', 'Saudi Arabia')
+            search_url = f"https://www.linkedin.com/jobs/search/?keywords={keywords}&location={location}&f_AL=true"
+            
+            print(f"[*] Searching: {keywords} in {location}")
+            await page.goto(search_url, wait_until="networkidle", timeout=60000)
+            await stealth.human_delay(2000, 4000)
+
+            # Automation Loop
+            while applied_count < max_applications:
+                await page.evaluate("window.scrollBy(0, 500)")
+                await stealth.human_delay(1000, 2000)
+                
+                job_cards = await page.query_selector_all(".job-card-container--clickable")
+                if not job_cards: break
+                
+                print(f"[INFO] Processing {len(job_cards)} job listings...")
+                
+                for card in job_cards:
+                    if applied_count >= max_applications: break
                     try:
-                        title_elem = await job_card.query_selector('.job-card-container__link')
-                        if title_elem:
-                            title = await title_elem.text_content()
-                            title = title.strip()[:50]
-                        else:
-                            title = "Unknown"
-                    except:
-                        title = "Unknown"
+                        # Scroll and click
+                        await card.scroll_into_view_if_needed()
+                        box = await card.bounding_box()
+                        await mouse.click(box['x'] + 10, box['y'] + 10)
+                        await stealth.human_delay(1500, 2500)
+                        
+                        apply_btn = await page.query_selector("button.jobs-apply-button")
+                        if not apply_btn:
+                            apply_btn = await page.query_selector("button:has-text('Easy Apply')")
+                        
+                        if not apply_btn: continue
+                            
+                        print(f"[*] Starting application for job {applied_count + 1}...")
+                        box = await apply_btn.bounding_box()
+                        await mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2)
+                        await stealth.human_delay(1500, 2500)
+                        
+                        # Handle multi-step form
+                        for step in range(12):
+                            # Handle Resume Upload
+                            file_input = await page.query_selector("input[type='file']")
+                            if file_input and cv_path and os.path.exists(cv_path):
+                                print(f"    [INFO] Uploading resume: {cv_path}")
+                                await file_input.set_input_files(cv_path)
+                                await stealth.human_delay(1500, 3000)
 
-                    print(f"\n[{applied_count + 1}/{max_applications}] {title}...")
+                            # Handle common text fields (Phone, etc)
+                            phone_field = await page.query_selector("input[name*='phoneNumber']")
+                            if phone_field and phone:
+                                val = await phone_field.get_attribute("value")
+                                if not val: 
+                                    await phone_field.click()
+                                    await mouse.type_text(phone)
 
-                    # Click job to open details
-                    await job_card.click()
-                    await human_delay(1500, 2500)
-
-                    # Look for Apply button
-                    apply_button = None
-
-                    # Try different button selectors
-                    selectors = [
-                        'button.jobs-apply-button',
-                        'button:has-text("Easy Apply")',
-                        '[data-control-name="apply_unified"]'
-                    ]
-
-                    for sel in selectors:
-                        btn = await page.query_selector(sel)
-                        if btn and await btn.is_visible():
-                            apply_button = btn
-                            break
-
-                    if not apply_button:
-                        print("    [SKIP] Not Easy Apply")
-                    else:
-                        # Click apply
-                        await apply_button.click()
-                        await human_delay(1000, 2000)
-
-                        # Fill form
-                        try:
-                            phone_input = await page.query_selector('input[name="phoneNumber"]')
-                            if phone_input:
-                                await phone_input.fill(USER_PROFILE["phone"])
-                                await human_delay(200, 400)
-                        except:
-                            pass
-
-                        # Look for submit button
-                        submit_selectors = [
-                            'button:has-text("Submit")',
-                            'button:has-text("Send")',
-                            '[data-control-name="submit"]'
-                        ]
-
-                        submitted = False
-                        for sel in submit_selectors:
-                            submit_btn = await page.query_selector(sel)
-                            if submit_btn and await submit_btn.is_visible():
-                                await submit_btn.click()
-                                await human_delay(1000, 2000)
-                                print("    [OK] Applied!")
+                            # Check for Submit
+                            submit_btn = await page.query_selector("button:has-text('Submit')")
+                            if not submit_btn: submit_btn = await page.query_selector("button[aria-label*='Submit']")
+                            
+                            if submit_btn:
+                                box = await submit_btn.bounding_box()
+                                await mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2)
+                                await stealth.human_delay(2000, 4000)
+                                print("    [OK] Applied Successfully!")
                                 applied_count += 1
-                                submitted = True
+                                try: await page.click("button[aria-label='Dismiss']", timeout=2000)
+                                except: pass
                                 break
+                            
+                            # Check for Next / Review
+                            next_btn = await page.query_selector("button:has-text('Next')")
+                            if not next_btn: next_btn = await page.query_selector("button:has-text('Review')")
+                            
+                            if next_btn:
+                                box = await next_btn.bounding_box()
+                                await mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2)
+                                await stealth.human_delay(1200, 2500)
+                                
+                                # Check for error (means we can't solve the question)
+                                error = await page.query_selector(".artdeco-inline-feedback--error")
+                                if error:
+                                    print("    [SKIP] Form requires manual answer.")
+                                    break
+                                continue
+                                
+                            break # No more buttons found
+                            
+                        # Close/Cancel if still open
+                        close_btn = await page.query_selector("button[aria-label='Dismiss']")
+                        if close_btn:
+                            await close_btn.click()
+                            await stealth.human_delay(600, 1000)
+                            discard_btn = await page.query_selector("button:has-text('Discard')")
+                            if discard_btn: await discard_btn.click()
 
-                        if not submitted:
-                            # Try Next/Continue
-                            next_btn = await page.query_selector('button:has-text("Next")')
-                            if next_btn and await next_btn.is_visible():
-                                await next_btn.click()
-                                await human_delay(500, 1000)
-                            print("    [OK] Form started")
+                    except Exception as e:
+                        print(f"[WARNING] Step failed: {str(e)[:50]}")
+                        try: await page.keyboard.press("Escape")
+                        except: pass
+                        continue
 
-                    # Scroll down for next job
-                    await page.evaluate("window.scrollBy(0, 400)")
-                    await human_delay(500, 1000)
+                # Finished current list
+                break 
 
-                except Exception as e:
-                    print(f"    [WARNING] {str(e)[:50]}")
-                    await human_delay(500, 1000)
-                    continue
+            print(f"\n[DONE] Automation complete. Total Applied: {applied_count}")
 
-            # Summary
-            print("\n" + "=" * 60)
-            print("[SUMMARY]")
-            print("=" * 60)
-            print(f"[OK] Applications submitted: {applied_count}")
-            print(f"[INFO] Check mohsenah.alshamrani1@gmail.com for confirmations")
-            print("=" * 60)
-
-            print("\n[*] Keeping browser open for review...")
-            print("[*] Close browser window to exit")
-            await page.wait_for_timeout(60000)
-
-        except KeyboardInterrupt:
-            print("\n[INFO] Interrupted by user")
         except Exception as e:
-            print(f"\n[ERROR] {str(e)}")
+            print(f"\n[CRITICAL ERROR] {str(e)}")
+            traceback.print_exc()
         finally:
-            await browser.close()
-
-    return applied_count
-
+            await stealth.close()
 
 if __name__ == "__main__":
-    print("\n" + "=" * 60)
-    print("[INSTRUCTIONS]")
-    print("=" * 60)
-    print("1. A browser will open with LinkedIn")
-    print("2. If verification is required, complete it manually")
-    print("3. The automation will start applying to jobs")
-    print("4. Press Ctrl+C to stop anytime")
-    print("=" * 60 + "\n")
-
-    result = asyncio.run(main())
-    print(f"\n[DONE] Finished. Applied to approximately {result} jobs.")
+    asyncio.run(main())

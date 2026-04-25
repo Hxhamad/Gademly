@@ -10,8 +10,7 @@ from typing import Optional
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
-from playwright.async_api import async_playwright, Browser, BrowserContext, Page, Route, Request, Response
-from playwright._impl._api_types import TimeoutError as PlaywrightTimeout
+from playwright.async_api import async_playwright, Browser, BrowserContext, Page, Route, Request, Response, TimeoutError as PlaywrightTimeout
 
 
 @dataclass
@@ -28,7 +27,7 @@ class StealthConfig:
     locale: str = "en-US,en;q=0.9"
     timezone_id: str = "America/New_York"
     geolocation: dict = field(default_factory=lambda: {"latitude": 40.7128, "longitude": -74.0060})
-    permissions: list = ["geolocation"]
+    permissions: list = field(default_factory=lambda: ["geolocation"])
 
     # Anti-detection
     webgl_vendor: str = "Intel Inc."

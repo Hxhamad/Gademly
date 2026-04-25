@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers';
 import { api } from '@/lib/api';
 
+import Link from 'next/link';
+
 function Sidebar() {
   return (
     <aside className="w-64 bg-[var(--surface-elevated)] border-r border-[var(--border)] flex flex-col">
@@ -15,29 +17,29 @@ function Sidebar() {
       <nav className="flex-1 px-4">
         <ul className="space-y-2">
           <li>
-            <a href="/dashboard" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
+            <Link href="/dashboard" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
               Dashboard
-            </a>
+            </Link>
           </li>
           <li>
-            <a href="/dashboard/profiles" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
+            <Link href="/dashboard/profiles" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
               Profiles
-            </a>
+            </Link>
           </li>
           <li>
-            <a href="/dashboard/blueprints" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
+            <Link href="/dashboard/blueprints" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
               Blueprints
-            </a>
+            </Link>
           </li>
           <li>
-            <a href="/dashboard/applications" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
+            <Link href="/dashboard/applications" className="block px-4 py-3 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-white transition-colors">
               Applications
-            </a>
+            </Link>
           </li>
           <li>
-            <a href="/dashboard/linkedin" className="block px-4 py-3 rounded-lg bg-[var(--surface-hover)] text-white">
+            <Link href="/dashboard/linkedin" className="block px-4 py-3 rounded-lg bg-[var(--surface-hover)] text-white">
               LinkedIn Apply
-            </a>
+            </Link>
           </li>
         </ul>
       </nav>

@@ -42,6 +42,9 @@ class ProfileCreate(ProfileBase):
     education: list[Education] = []
     skills: list[str] = []
     certifications: list[str] = []
+    resume_pdf_path: str | None = None
+    linkedin_email: str | None = None
+    linkedin_password_hash: str | None = None
 
 
 class ProfileUpdate(BaseModel):
@@ -53,6 +56,9 @@ class ProfileUpdate(BaseModel):
     education: list[Education] | None = None
     skills: list[str] | None = None
     certifications: list[str] | None = None
+    resume_pdf_path: str | None = None
+    linkedin_email: str | None = None
+    linkedin_password_hash: str | None = None
 
 
 class ProfileResponse(ProfileBase):
@@ -66,6 +72,7 @@ class ProfileResponse(ProfileBase):
     skills: list
     certifications: list
     resume_variants: dict
+    resume_pdf_path: str | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

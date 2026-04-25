@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import event
-from sqlalchemy.engine import Engine
+from sqlalchemy import event, JSON
+import json
 from app.core.config import settings
 
 # Use SQLite for local demo, PostgreSQL for production
@@ -12,6 +12,9 @@ if DATABASE_URL.startswith("sqlite"):
     engine = create_async_engine(
         DATABASE_URL.replace("sqlite:///", "sqlite+aiosqlite:///"),
         echo=settings.DEBUG,
+        # Handle JSON serialization for SQLite
+        json_serializer=json.dumps,
+        json_deserializer=json.loads,
     )
 else:
     engine = create_async_engine(

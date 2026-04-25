@@ -23,7 +23,7 @@ async def list_profiles(
     )
     profiles = result.scalars().all()
 
-    # Convert to response format with parsed JSON
+    # SQLAlchemy JSON column returns dict/list automatically
     responses = []
     for p in profiles:
         responses.append(ProfileResponse(
@@ -31,12 +31,13 @@ async def list_profiles(
             tenant_id=p.tenant_id,
             name=p.name,
             is_default=p.is_default,
-            personal_info=p.get_personal_info(),
-            experience=p.get_experience(),
-            education=p.get_education(),
-            skills=p.get_skills(),
-            certifications=json.loads(p.certifications) if p.certifications else [],
-            resume_variants=json.loads(p.resume_variants) if p.resume_variants else {},
+            personal_info=p.personal_info if isinstance(p.personal_info, dict) else json.loads(p.personal_info or "{}"),
+            experience=p.experience if isinstance(p.experience, list) else json.loads(p.experience or "[]"),
+            education=p.education if isinstance(p.education, list) else json.loads(p.education or "[]"),
+            skills=p.skills if isinstance(p.skills, list) else json.loads(p.skills or "[]"),
+            certifications=p.certifications if isinstance(p.certifications, list) else json.loads(p.certifications or "[]"),
+            resume_variants=p.resume_variants if isinstance(p.resume_variants, dict) else json.loads(p.resume_variants or "{}"),
+            resume_pdf_path=p.resume_pdf_path,
             is_active=p.is_active,
             created_at=p.created_at,
             updated_at=p.updated_at,
@@ -64,12 +65,13 @@ async def get_profile(
         tenant_id=p.tenant_id,
         name=p.name,
         is_default=p.is_default,
-        personal_info=p.get_personal_info(),
-        experience=p.get_experience(),
-        education=p.get_education(),
-        skills=p.get_skills(),
-        certifications=json.loads(p.certifications) if p.certifications else [],
-        resume_variants=json.loads(p.resume_variants) if p.resume_variants else {},
+        personal_info=p.personal_info if isinstance(p.personal_info, dict) else json.loads(p.personal_info or "{}"),
+        experience=p.experience if isinstance(p.experience, list) else json.loads(p.experience or "[]"),
+        education=p.education if isinstance(p.education, list) else json.loads(p.education or "[]"),
+        skills=p.skills if isinstance(p.skills, list) else json.loads(p.skills or "[]"),
+        certifications=p.certifications if isinstance(p.certifications, list) else json.loads(p.certifications or "[]"),
+        resume_variants=p.resume_variants if isinstance(p.resume_variants, dict) else json.loads(p.resume_variants or "{}"),
+        resume_pdf_path=p.resume_pdf_path,
         is_active=p.is_active,
         created_at=p.created_at,
         updated_at=p.updated_at,
@@ -95,11 +97,14 @@ async def create_profile(
         tenant_id=current_user.tenant_id,
         name=request.name,
         is_default=request.is_default,
-        personal_info=json.dumps(request.personal_info.model_dump()),
-        experience=json.dumps([e.model_dump() for e in request.experience]),
-        education=json.dumps([e.model_dump() for e in request.education]),
-        skills=json.dumps(request.skills),
-        certifications=json.dumps(request.certifications),
+        personal_info=request.personal_info.model_dump(),
+        experience=[e.model_dump() for e in request.experience],
+        education=[e.model_dump() for e in request.education],
+        skills=request.skills,
+        certifications=request.certifications,
+        resume_pdf_path=request.resume_pdf_path,
+        linkedin_email=request.linkedin_email,
+        linkedin_password_hash=request.linkedin_password_hash,
     )
     db.add(profile)
     await db.commit()
@@ -110,12 +115,13 @@ async def create_profile(
         tenant_id=profile.tenant_id,
         name=profile.name,
         is_default=profile.is_default,
-        personal_info=profile.get_personal_info(),
-        experience=profile.get_experience(),
-        education=profile.get_education(),
-        skills=profile.get_skills(),
-        certifications=json.loads(profile.certifications) if profile.certifications else [],
+        personal_info=profile.personal_info if isinstance(profile.personal_info, dict) else json.loads(profile.personal_info or "{}"),
+        experience=profile.experience if isinstance(profile.experience, list) else json.loads(profile.experience or "[]"),
+        education=profile.education if isinstance(profile.education, list) else json.loads(profile.education or "[]"),
+        skills=profile.skills if isinstance(profile.skills, list) else json.loads(profile.skills or "[]"),
+        certifications=profile.certifications if isinstance(profile.certifications, list) else json.loads(profile.certifications or "[]"),
         resume_variants={},
+        resume_pdf_path=profile.resume_pdf_path,
         is_active=profile.is_active,
         created_at=profile.created_at,
         updated_at=profile.updated_at,
@@ -150,10 +156,14 @@ async def update_profile(
     update_data = request.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         if value is not None:
-            if key == "personal_info":
-                setattr(p, key, json.dumps(value))
-            elif key in ["experience", "education", "skills", "certifications"]:
-                setattr(p, key, json.dumps(value))
+            if key in ["personal_info", "experience", "education", "skills", "certifications"]:
+                # Ensure we handle pydantic models in lists/dicts
+                if hasattr(value, "model_dump"):
+                    setattr(p, key, value.model_dump())
+                elif isinstance(value, list):
+                    setattr(p, key, [v.model_dump() if hasattr(v, "model_dump") else v for v in value])
+                else:
+                    setattr(p, key, value)
             else:
                 setattr(p, key, value)
 
@@ -165,12 +175,13 @@ async def update_profile(
         tenant_id=p.tenant_id,
         name=p.name,
         is_default=p.is_default,
-        personal_info=p.get_personal_info(),
-        experience=p.get_experience(),
-        education=p.get_education(),
-        skills=p.get_skills(),
-        certifications=json.loads(p.certifications) if p.certifications else [],
-        resume_variants=json.loads(p.resume_variants) if p.resume_variants else {},
+        personal_info=p.personal_info if isinstance(p.personal_info, dict) else json.loads(p.personal_info or "{}"),
+        experience=p.experience if isinstance(p.experience, list) else json.loads(p.experience or "[]"),
+        education=p.education if isinstance(p.education, list) else json.loads(p.education or "[]"),
+        skills=p.skills if isinstance(p.skills, list) else json.loads(p.skills or "[]"),
+        certifications=p.certifications if isinstance(p.certifications, list) else json.loads(p.certifications or "[]"),
+        resume_variants=p.resume_variants if isinstance(p.resume_variants, dict) else json.loads(p.resume_variants or "{}"),
+        resume_pdf_path=p.resume_pdf_path,
         is_active=p.is_active,
         created_at=p.created_at,
         updated_at=p.updated_at,

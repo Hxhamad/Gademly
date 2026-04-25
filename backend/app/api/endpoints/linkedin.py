@@ -1,9 +1,5 @@
 """
 LinkedIn Auto-Apply API Endpoint – v2 (Engine-powered)
-
-Replaces the naive single-step apply with the multi-step modal navigator
-from app.engine, which handles Next/Review/Submit flows, form fields,
-resume uploads, and profile-data mapping.
 """
 
 import asyncio
@@ -20,10 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.database import get_db, AsyncSessionLocal
 from app.models import Application, Profile
-
-from app.engine.profile_mapper import build_profile_answers
-from app.engine.navigator import ModalNavigator
-from app.engine.form_handler import human_delay
 
 router = APIRouter(prefix="/linkedin", tags=["LinkedIn"])
 
@@ -70,15 +62,9 @@ async def start_auto_apply(
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found")
 
-    # Build answer dictionary from profile data
-    profile_answers = build_profile_answers(profile)
-
-    # Read LinkedIn credentials from profile or fallback
-    linkedin_email = profile.linkedin_email or profile_answers.get("email", "")
-    linkedin_password = ""
-    if profile.linkedin_password_hash:
-        # For demo, stored as plaintext; in prod use proper encryption
-        linkedin_password = profile.linkedin_password_hash
+    # Read LinkedIn credentials from profile
+    linkedin_email = profile.linkedin_email or ""
+    linkedin_password = profile.linkedin_password_hash or ""
 
     session_id = str(uuid.uuid4())
 
@@ -91,7 +77,6 @@ async def start_auto_apply(
         "needs_verification": False,
         "searches": [s.model_dump() for s in searches],
         "profile_id": profile_id,
-        "profile_answers": profile_answers,
         "linkedin_email": linkedin_email,
         "linkedin_password": linkedin_password,
         "started_at": datetime.utcnow().isoformat(),
@@ -99,7 +84,7 @@ async def start_auto_apply(
 
     # Launch background task
     background_tasks.add_task(
-        run_auto_apply, session_id, searches, profile_id, profile_answers
+        run_auto_apply, session_id, searches, profile_id
     )
 
     return {"session_id": session_id, "status": "started"}
@@ -172,7 +157,6 @@ async def run_auto_apply(
     session_id: str,
     searches: list[LinkedInSearchConfig],
     profile_id: str,
-    answers: dict[str, str],
 ):
     """Background task – launches the Selenium-based AeroApply bot."""
     import subprocess
@@ -192,13 +176,40 @@ async def run_auto_apply(
         log("Starting Selenium Bot Engine...")
         
         # Path to the bot
-        bot_dir = os.path.join(os.path.dirname(__file__), "..", "..", "..", "lib", "bot_engine")
-        bot_script = os.path.join(bot_dir, "runAiBot.py")
+        bot_dir = os.path.join(os.path.dirname(__file__), "..", "..", "..")
+        bot_script = os.path.join(bot_dir, "linkedin_apply.py")
+        
+        # Get credentials and profile data
+        email = session.get("linkedin_email", "")
+        password = session.get("linkedin_password", "")
+        
+        # Get profile from DB again to ensure we have full data
+        profile_json = "{}"
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(select(Profile).where(Profile.id == profile_id))
+            profile = result.scalar_one_or_none()
+            
+            if profile:
+                # Create a dict that matches what the script expects
+                profile_dict = {
+                    "name": profile.name,
+                    "personal_info": profile.personal_info if isinstance(profile.personal_info, dict) else json.loads(profile.personal_info or "{}"),
+                    "experience": profile.experience if isinstance(profile.experience, list) else json.loads(profile.experience or "[]"),
+                    "education": profile.education if isinstance(profile.education, list) else json.loads(profile.education or "[]"),
+                    "skills": profile.skills if isinstance(profile.skills, list) else json.loads(profile.skills or "[]"),
+                    "resume_pdf_path": profile.resume_pdf_path,
+                }
+                profile_json = json.dumps(profile_dict)
         
         # Ensure we are in the bot directory for config imports to work
+        # Set PYTHONPATH so the script can find the 'app' package
+        env = os.environ.copy()
+        env["PYTHONPATH"] = bot_dir
+        
         process = subprocess.Popen(
-            [sys.executable, bot_script],
+            [sys.executable, bot_script, email, password, profile_json],
             cwd=bot_dir,
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -217,7 +228,7 @@ async def run_auto_apply(
                 log(clean_line)
                 
                 # Simple heuristic to track applied count from logs
-                if "Applied!" in clean_line or "Easy applied" in clean_line.lower():
+                if "Applied Successfully!" in clean_line:
                     session["applied_count"] = session.get("applied_count", 0) + 1
 
         process.wait()
