@@ -36,6 +36,9 @@ async def list_profiles(
             education=p.education if isinstance(p.education, list) else json.loads(p.education or "[]"),
             skills=p.skills if isinstance(p.skills, list) else json.loads(p.skills or "[]"),
             certifications=p.certifications if isinstance(p.certifications, list) else json.loads(p.certifications or "[]"),
+            target_roles=p.target_roles if isinstance(p.target_roles, list) else json.loads(p.target_roles or "[]"),
+            preferred_locations=p.preferred_locations if isinstance(p.preferred_locations, list) else json.loads(p.preferred_locations or "[]"),
+            workplace_types=p.workplace_types if isinstance(p.workplace_types, list) else json.loads(p.workplace_types or "[]"),
             resume_variants=p.resume_variants if isinstance(p.resume_variants, dict) else json.loads(p.resume_variants or "{}"),
             resume_pdf_path=p.resume_pdf_path,
             is_active=p.is_active,
@@ -70,6 +73,9 @@ async def get_profile(
         education=p.education if isinstance(p.education, list) else json.loads(p.education or "[]"),
         skills=p.skills if isinstance(p.skills, list) else json.loads(p.skills or "[]"),
         certifications=p.certifications if isinstance(p.certifications, list) else json.loads(p.certifications or "[]"),
+        target_roles=p.target_roles if isinstance(p.target_roles, list) else json.loads(p.target_roles or "[]"),
+        preferred_locations=p.preferred_locations if isinstance(p.preferred_locations, list) else json.loads(p.preferred_locations or "[]"),
+        workplace_types=p.workplace_types if isinstance(p.workplace_types, list) else json.loads(p.workplace_types or "[]"),
         resume_variants=p.resume_variants if isinstance(p.resume_variants, dict) else json.loads(p.resume_variants or "{}"),
         resume_pdf_path=p.resume_pdf_path,
         is_active=p.is_active,
@@ -102,6 +108,9 @@ async def create_profile(
         education=[e.model_dump() for e in request.education],
         skills=request.skills,
         certifications=request.certifications,
+        target_roles=request.target_roles,
+        preferred_locations=request.preferred_locations,
+        workplace_types=request.workplace_types,
         resume_pdf_path=request.resume_pdf_path,
         linkedin_email=request.linkedin_email,
         linkedin_password_hash=request.linkedin_password_hash,
@@ -120,6 +129,9 @@ async def create_profile(
         education=profile.education if isinstance(profile.education, list) else json.loads(profile.education or "[]"),
         skills=profile.skills if isinstance(profile.skills, list) else json.loads(profile.skills or "[]"),
         certifications=profile.certifications if isinstance(profile.certifications, list) else json.loads(profile.certifications or "[]"),
+        target_roles=profile.target_roles if isinstance(profile.target_roles, list) else json.loads(profile.target_roles or "[]"),
+        preferred_locations=profile.preferred_locations if isinstance(profile.preferred_locations, list) else json.loads(profile.preferred_locations or "[]"),
+        workplace_types=profile.workplace_types if isinstance(profile.workplace_types, list) else json.loads(profile.workplace_types or "[]"),
         resume_variants={},
         resume_pdf_path=profile.resume_pdf_path,
         is_active=profile.is_active,
@@ -156,7 +168,7 @@ async def update_profile(
     update_data = request.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         if value is not None:
-            if key in ["personal_info", "experience", "education", "skills", "certifications"]:
+            if key in ["personal_info", "experience", "education", "skills", "certifications", "target_roles", "preferred_locations", "workplace_types"]:
                 # Ensure we handle pydantic models in lists/dicts
                 if hasattr(value, "model_dump"):
                     setattr(p, key, value.model_dump())
@@ -180,6 +192,9 @@ async def update_profile(
         education=p.education if isinstance(p.education, list) else json.loads(p.education or "[]"),
         skills=p.skills if isinstance(p.skills, list) else json.loads(p.skills or "[]"),
         certifications=p.certifications if isinstance(p.certifications, list) else json.loads(p.certifications or "[]"),
+        target_roles=p.target_roles if isinstance(p.target_roles, list) else json.loads(p.target_roles or "[]"),
+        preferred_locations=p.preferred_locations if isinstance(p.preferred_locations, list) else json.loads(p.preferred_locations or "[]"),
+        workplace_types=p.workplace_types if isinstance(p.workplace_types, list) else json.loads(p.workplace_types or "[]"),
         resume_variants=p.resume_variants if isinstance(p.resume_variants, dict) else json.loads(p.resume_variants or "{}"),
         resume_pdf_path=p.resume_pdf_path,
         is_active=p.is_active,

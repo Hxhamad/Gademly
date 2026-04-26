@@ -18,23 +18,23 @@ class StealthConfig:
     """Configuration for stealth browser automation."""
     headless: bool = True
     browser_type: str = "chromium"
-    viewport_width: int = 1920
-    viewport_height: int = 1080
+    viewport_width: int = 1440
+    viewport_height: int = 900
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     )
     locale: str = "en-US,en;q=0.9"
-    timezone_id: str = "America/New_York"
-    geolocation: dict = field(default_factory=lambda: {"latitude": 40.7128, "longitude": -74.0060})
-    permissions: list = field(default_factory=lambda: ["geolocation"])
+    timezone_id: str = "Europe/London"
+    geolocation: dict = field(default_factory=lambda: {"latitude": 51.5074, "longitude": -0.1278})
+    permissions: list = field(default_factory=lambda: ["geolocation", "notifications"])
 
     # Anti-detection
-    webgl_vendor: str = "Intel Inc."
-    webgl_renderer: str = "Intel Iris OpenGL Engine"
+    webgl_vendor: str = "Google Inc. (NVIDIA)"
+    webgl_renderer: str = "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
     navigator_platform: str = "Win32"
-    device_memory: int = 8
-    hardware_concurrency: int = 8
+    device_memory: int = 16
+    hardware_concurrency: int = 12
 
 
 class StealthBrowser:
@@ -59,19 +59,20 @@ class StealthBrowser:
         """Initialize Playwright and launch browser."""
         self._playwright = await async_playwright().start()
 
-        # Apply stealth patches
-        self._apply_stealth_patches()
-
         browser_args = [
             "--disable-blink-features=AutomationControlled",
             "--no-sandbox",
             "--disable-setuid-sandbox",
+            "--disable-infobars",
+            "--window-position=0,0",
+            "--ignore-certificate-errors",
+            "--ignore-certificate-errors-spki-list",
             "--disable-dev-shm-usage",
             "--disable-accelerated-2d-canvas",
             "--no-first-run",
             "--no-zygote",
             "--disable-gpu",
-            "--window-size=1920,1080",
+            f"--window-size={self.config.viewport_width},{self.config.viewport_height}",
             "--disable-web-security",
             "--disable-features=IsolateOrigins,site-per-process",
         ]
@@ -83,29 +84,8 @@ class StealthBrowser:
 
     def _apply_stealth_patches(self):
         """Apply stealth patches to prevent detection."""
-
-        # Patch to remove webdriver property
-        original_route = Route
-
-        async def stealth_route(route: Route, request: Request):
-            if request.url.startswith("data:"):
-                await route.continue_()
-                return
-
-            # Add custom headers
-            headers = {
-                **request.headers,
-                "Accept-Language": self.config.locale,
-                "sec-ch-ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
-                "sec-ch-ua-mobile": "?0",
-                "sec-ch-ua-platform": '"Windows"',
-                "Upgrade-Insecure-Requests": "1",
-            }
-
-            await route.continue_(headers=headers)
-
-        # Override Route handler for stealth
-        Route.handle = lambda r, req: stealth_route(r, req)
+        # Currently handled via init_script in create_context
+        pass
 
     async def create_context(self, context_id: str) -> BrowserContext:
         """Create a new stealth browser context."""

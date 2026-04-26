@@ -170,6 +170,8 @@ async def run_auto_apply(
         """Update session message and log to stderr."""
         print(f"[LinkedInBot:{session_id[:8]}] {msg}", file=sys.stderr, flush=True)
         if session_id in auto_apply_sessions:
+            # We will update session["message"] here
+            # But the caller will check if it's a new message
             auto_apply_sessions[session_id]["message"] = msg
 
     try:
@@ -197,6 +199,9 @@ async def run_auto_apply(
                     "experience": profile.experience if isinstance(profile.experience, list) else json.loads(profile.experience or "[]"),
                     "education": profile.education if isinstance(profile.education, list) else json.loads(profile.education or "[]"),
                     "skills": profile.skills if isinstance(profile.skills, list) else json.loads(profile.skills or "[]"),
+                    "target_roles": profile.target_roles if isinstance(profile.target_roles, list) else json.loads(profile.target_roles or "[]"),
+                    "preferred_locations": profile.preferred_locations if isinstance(profile.preferred_locations, list) else json.loads(profile.preferred_locations or "[]"),
+                    "workplace_types": profile.workplace_types if isinstance(profile.workplace_types, list) else json.loads(profile.workplace_types or "[]"),
                     "resume_pdf_path": profile.resume_pdf_path,
                 }
                 profile_json = json.dumps(profile_dict)
@@ -220,22 +225,33 @@ async def run_auto_apply(
         for line in process.stdout:
             if session.get("status") == "stopped":
                 process.terminate()
-                log("Bot stopped by user.")
                 break
-                
+
             clean_line = line.strip()
             if clean_line:
-                log(clean_line)
-                
+                # Avoid logging the same line multiple times if it's the last one
+                if session.get("message") != clean_line:
+                    log(clean_line)
+
+                # Track critical errors to update session status
+                if "[CRITICAL ERROR]" in clean_line or "[ERROR]" in clean_line:
+                    session["status"] = "error"
+                    session["error"] = clean_line
+
                 # Simple heuristic to track applied count from logs
                 if "Applied Successfully!" in clean_line:
                     session["applied_count"] = session.get("applied_count", 0) + 1
 
         process.wait()
-        
-        if session.get("status") != "stopped":
-            session["status"] = "completed"
-            log(f"All done! Process finished with code {process.returncode}")
+
+        if session.get("status") not in ["stopped", "error"]:
+            if process.returncode != 0:
+                session["status"] = "error"
+                session["error"] = f"Process exited with code {process.returncode}"
+                log(f"All done! Process finished with code {process.returncode}")
+            else:
+                session["status"] = "completed"
+                log(f"All done! Process finished with code {process.returncode}")
 
     except Exception as e:
         tb = traceback.format_exc()

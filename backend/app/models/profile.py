@@ -24,6 +24,11 @@ class Profile(Base):
     skills: Mapped[list] = mapped_column(JSON, default=list)
     certifications: Mapped[list] = mapped_column(JSON, default=list)
 
+    # Job Preference Fields
+    target_roles: Mapped[list] = mapped_column(JSON, default=list)  # e.g., ["Teacher", "Lecturer"]
+    preferred_locations: Mapped[list] = mapped_column(JSON, default=list)  # e.g., ["Riyadh", "Jeddah"]
+    workplace_types: Mapped[list] = mapped_column(JSON, default=list)  # e.g., ["remote", "hybrid", "onsite"]
+
     resume_variants: Mapped[dict] = mapped_column(JSON, default=dict)
     resume_pdf_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
 

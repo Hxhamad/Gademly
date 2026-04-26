@@ -37,7 +37,7 @@ async def list_blueprints(
 
     responses = []
     for bp in blueprints:
-        validation_errors = json.loads(bp.validation_errors) if bp.validation_errors is not None else []
+        validation_errors = bp.validation_errors if bp.validation_errors is not None else []
         responses.append(BlueprintResponse(
             id=bp.id,
             tenant_id=bp.tenant_id,
@@ -74,7 +74,7 @@ async def get_blueprint(
     if not bp:
         raise HTTPException(status_code=404, detail="Blueprint not found")
 
-    validation_errors = json.loads(bp.validation_errors) if bp.validation_errors is not None else []
+    validation_errors = bp.validation_errors if bp.validation_errors is not None else []
     return BlueprintResponse(
         id=bp.id,
         tenant_id=bp.tenant_id,
@@ -107,7 +107,7 @@ async def create_blueprint(
         name=request.name,
         platform=request.platform,
         platform_url_pattern=request.platform_url_pattern,
-        execution_plan=json.dumps(request.execution_plan),
+        execution_plan=request.execution_plan,
         status=DBBlueprintStatus.DRAFT,
     )
     db.add(blueprint)
@@ -154,7 +154,7 @@ async def update_blueprint(
     for key, value in update_data.items():
         if value is not None:
             if key == "execution_plan":
-                setattr(bp, key, json.dumps(value))
+                setattr(bp, key, value)
             elif key == "status":
                 setattr(bp, key, value.value)
             else:
@@ -163,7 +163,7 @@ async def update_blueprint(
     await db.commit()
     await db.refresh(bp)
 
-    validation_errors = json.loads(bp.validation_errors) if bp.validation_errors is not None else []
+    validation_errors = bp.validation_errors if bp.validation_errors is not None else []
     return BlueprintResponse(
         id=bp.id,
         tenant_id=bp.tenant_id,
@@ -210,16 +210,16 @@ async def compile_blueprint(
         platform=request.platform,
         platform_url_pattern=platform_url_pattern,
         status=DBBlueprintStatus.VALIDATING,
-        execution_plan=json.dumps({
+        execution_plan={
             "status": "compiling",
             "dom_snapshot_hash": hashlib.md5(request.dom_snapshot.encode()).hexdigest()[:16]
-        }),
+        },
     )
     db.add(blueprint)
     await db.commit()
     await db.refresh(blueprint)
 
-    validation_errors = json.loads(blueprint.validation_errors) if blueprint.validation_errors is not None else []
+    validation_errors = blueprint.validation_errors if blueprint.validation_errors is not None else []
     return BlueprintResponse(
         id=blueprint.id,
         tenant_id=blueprint.tenant_id,

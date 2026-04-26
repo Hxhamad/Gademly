@@ -21,6 +21,11 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
     state: '',
     country: '',
     skills: '',
+    target_roles: '',
+    preferred_locations: '',
+    workplace_remote: false,
+    workplace_hybrid: false,
+    workplace_onsite: false,
     linkedin_email: '',
     linkedin_password: '',
     is_default: false,
@@ -87,6 +92,21 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const target_roles = formData.target_roles
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const preferred_locations = formData.preferred_locations
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const workplace_types = [];
+    if (formData.workplace_remote) workplace_types.push('remote');
+    if (formData.workplace_hybrid) workplace_types.push('hybrid');
+    if (formData.workplace_onsite) workplace_types.push('onsite');
+
     createMutation.mutate({
       name: formData.name,
       is_default: formData.is_default,
@@ -100,6 +120,9 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
         institution: formData.education_institution
       }] : [],
       skills,
+      target_roles,
+      preferred_locations,
+      workplace_types,
       certifications: [],
       resume_pdf_path: formData.resume_pdf_path,
       linkedin_email: formData.linkedin_email,
@@ -123,6 +146,34 @@ export function ProfileForm({ onSuccess, onCancel }: ProfileFormProps) {
         <div className="flex items-end pb-3">
           <input type="checkbox" id="is_default" checked={formData.is_default} onChange={(e) => setFormData({ ...formData, is_default: e.target.checked })} className="w-4 h-4 mr-2" />
           <label htmlFor="is_default" className="text-sm text-[var(--text-secondary)]">Set as default</label>
+        </div>
+      </div>
+
+      <div className="border-t border-[var(--border)] pt-4">
+        <h3 className="text-md font-semibold mb-4 text-white">Job Preferences</h3>
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm text-[var(--text-secondary)] mb-2">Target Job Titles (comma-separated)</label>
+            <input type="text" value={formData.target_roles} onChange={(e) => setFormData({ ...formData, target_roles: e.target.value })} className="input" placeholder="e.g. Teacher, Lecturer, Coordinator" />
+          </div>
+          <div>
+            <label className="block text-sm text-[var(--text-secondary)] mb-2">Preferred Locations (comma-separated)</label>
+            <input type="text" value={formData.preferred_locations} onChange={(e) => setFormData({ ...formData, preferred_locations: e.target.value })} className="input" placeholder="e.g. Riyadh, Jeddah, London" />
+          </div>
+          <div className="flex flex-wrap gap-6">
+            <label className="flex items-center text-sm text-[var(--text-secondary)]">
+              <input type="checkbox" checked={formData.workplace_remote} onChange={(e) => setFormData({ ...formData, workplace_remote: e.target.checked })} className="w-4 h-4 mr-2" />
+              Remote
+            </label>
+            <label className="flex items-center text-sm text-[var(--text-secondary)]">
+              <input type="checkbox" checked={formData.workplace_hybrid} onChange={(e) => setFormData({ ...formData, workplace_hybrid: e.target.checked })} className="w-4 h-4 mr-2" />
+              Hybrid
+            </label>
+            <label className="flex items-center text-sm text-[var(--text-secondary)]">
+              <input type="checkbox" checked={formData.workplace_onsite} onChange={(e) => setFormData({ ...formData, workplace_onsite: e.target.checked })} className="w-4 h-4 mr-2" />
+              On-site
+            </label>
+          </div>
         </div>
       </div>
 

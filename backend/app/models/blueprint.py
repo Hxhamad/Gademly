@@ -50,6 +50,18 @@ class Blueprint(Base):
         DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
     )
 
+    def get_execution_plan(self) -> dict:
+        """Helper to get execution plan as a dict, handling string/JSON parsing if needed."""
+        if not self.execution_plan:
+            return {}
+        if isinstance(self.execution_plan, dict):
+            return self.execution_plan
+        try:
+            import json
+            return json.loads(self.execution_plan)
+        except (json.JSONDecodeError, TypeError):
+            return {}
+
     tenant = relationship("Tenant", lazy="selectin")
     profile = relationship("Profile", back_populates="blueprints")
     steps = relationship("BlueprintStep", back_populates="blueprint", lazy="selectin")
