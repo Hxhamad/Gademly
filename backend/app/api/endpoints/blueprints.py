@@ -46,7 +46,7 @@ async def list_blueprints(
             platform=bp.platform,
             platform_url_pattern=bp.platform_url_pattern,
             version=bp.version,
-            status=BlueprintStatus(bp.status),
+            status=BlueprintStatus(bp.status) if bp.status in [s.value for s in BlueprintStatus] else BlueprintStatus.DRAFT,
             execution_plan=bp.get_execution_plan(),
             is_validated=bp.is_validated,
             validation_errors=validation_errors,
@@ -83,7 +83,7 @@ async def get_blueprint(
         platform=bp.platform,
         platform_url_pattern=bp.platform_url_pattern,
         version=bp.version,
-        status=BlueprintStatus(bp.status),
+        status=BlueprintStatus(bp.status) if bp.status in [s.value for s in BlueprintStatus] else BlueprintStatus.DRAFT,
         execution_plan=bp.get_execution_plan(),
         is_validated=bp.is_validated,
         validation_errors=validation_errors,
@@ -111,7 +111,11 @@ async def create_blueprint(
         status=DBBlueprintStatus.DRAFT,
     )
     db.add(blueprint)
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=f'Database error: {str(e)}')
     await db.refresh(blueprint)
 
     return BlueprintResponse(
@@ -122,7 +126,7 @@ async def create_blueprint(
         platform=blueprint.platform,
         platform_url_pattern=blueprint.platform_url_pattern,
         version=blueprint.version,
-        status=BlueprintStatus(blueprint.status),
+        status=BlueprintStatus(blueprint.status) if blueprint.status in [s.value for s in BlueprintStatus] else BlueprintStatus.DRAFT,
         execution_plan=blueprint.get_execution_plan(),
         is_validated=blueprint.is_validated,
         validation_errors=[],
@@ -160,7 +164,11 @@ async def update_blueprint(
             else:
                 setattr(bp, key, value)
 
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=f'Database error: {str(e)}')
     await db.refresh(bp)
 
     validation_errors = bp.validation_errors if bp.validation_errors is not None else []
@@ -172,7 +180,7 @@ async def update_blueprint(
         platform=bp.platform,
         platform_url_pattern=bp.platform_url_pattern,
         version=bp.version,
-        status=BlueprintStatus(bp.status),
+        status=BlueprintStatus(bp.status) if bp.status in [s.value for s in BlueprintStatus] else BlueprintStatus.DRAFT,
         execution_plan=bp.get_execution_plan(),
         is_validated=bp.is_validated,
         validation_errors=validation_errors,
@@ -216,7 +224,11 @@ async def compile_blueprint(
         },
     )
     db.add(blueprint)
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=f'Database error: {str(e)}')
     await db.refresh(blueprint)
 
     validation_errors = blueprint.validation_errors if blueprint.validation_errors is not None else []
@@ -228,7 +240,7 @@ async def compile_blueprint(
         platform=blueprint.platform,
         platform_url_pattern=blueprint.platform_url_pattern,
         version=blueprint.version,
-        status=BlueprintStatus(blueprint.status),
+        status=BlueprintStatus(blueprint.status) if blueprint.status in [s.value for s in BlueprintStatus] else BlueprintStatus.DRAFT,
         execution_plan=blueprint.get_execution_plan(),
         is_validated=blueprint.is_validated,
         validation_errors=validation_errors,
@@ -260,12 +272,20 @@ async def validate_blueprint(
 
     # Mark as validating
     blueprint.status = DBBlueprintStatus.VALIDATING
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=f'Database error: {str(e)}')
 
     # TODO: Trigger validation against Human Truth templates
     # For now, auto-approve for demo purposes
     blueprint.is_validated = True
     blueprint.status = DBBlueprintStatus.ACTIVE
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=f'Database error: {str(e)}')
 
     return {"status": "validated", "blueprint_id": blueprint.id}

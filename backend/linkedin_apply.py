@@ -149,15 +149,44 @@ async def main():
             # Check for verification
             if "checkpoint" in page.url or "challenge" in page.url:
                 print("\n" + "!" * 60)
-                print("ACTION REQUIRED: PLEASE COMPLETE VERIFICATION IN THE BROWSER")
+                print("ACTION REQUIRED: PLEASE COMPLETE VERIFICATION")
+                print("Verification code will be read from verification_code.txt if available.")
                 print("!" * 60)
+                
+                verification_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verification_code.txt")
+                if os.path.exists(verification_file):
+                    os.remove(verification_file)  # Clear old codes
+                
                 timeout = 0
-                while timeout < 150:
+                while timeout < 300:  # 10 minutes
+                    # Check for code in file
+                    if os.path.exists(verification_file):
+                        try:
+                            with open(verification_file, "r") as f:
+                                code = f.read().strip()
+                            
+                            if code:
+                                print(f"[*] Found verification code: {code}. Attempting to enter...")
+                                # Standard LinkedIn verification input selectors
+                                input_selector = 'input[name="pin"], #input-code, .input_verification_pin'
+                                await page.wait_for_selector(input_selector, timeout=5000)
+                                await page.fill(input_selector, code)
+                                
+                                submit_button = 'button[type="submit"], #email-pin-submit-button'
+                                await page.click(submit_button)
+                                
+                                os.remove(verification_file)
+                                print("[*] Verification code submitted.")
+                        except Exception as e:
+                            print(f"[!] Code entry attempt: {e}")
+
                     await asyncio.sleep(2)
                     timeout += 1
                     if "feed" in page.url or "jobs" in page.url:
+                        print("[OK] Verification successful!")
                         break
-                if timeout >= 150:
+                
+                if "feed" not in page.url and "jobs" not in page.url:
                     print("[ERROR] Verification timed out.")
                     sys.exit(1)
 

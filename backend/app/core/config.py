@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     PORT: int = 8000
 
     # Database - SQLite for local demo, change to PostgreSQL for production
-    DATABASE_URL: str = "sqlite:///./aeroapply.db"
+    DATABASE_URL: str = "sqlite:///C:/Users/Hamad/Gademly/backend/aeroapply.db"
     SUPABASE_URL: str | None = None
     SUPABASE_ANON_KEY: str | None = None
     SUPABASE_SERVICE_KEY: str | None = None
